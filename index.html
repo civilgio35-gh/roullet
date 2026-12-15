@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>핀볼 룰렛 | Pinball Roulette</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Full-screen Simulation Canvas -->
+    <canvas id="gameCanvas" aria-label="핀볼 룰렛 경기장"></canvas>
+
+    <!-- Active Race Floating Controls -->
+    <div id="raceControls" class="race-controls hidden" aria-label="경기 조작 버튼">
+      <div id="recBadge" class="rec-badge hidden">
+        <span class="rec-dot"></span>
+        <span id="recTimer">REC 00:00</span>
+      </div>
+
+      <button id="btnFastForward" type="button" class="chip-btn" title="클릭 유지 또는 Space 키로 2배속">
+        2x 배속
+      </button>
+      <button id="btnCameraMode" type="button" class="chip-btn" title="카메라 추적 시점 전환">
+        시점: 자동
+      </button>
+      <button id="btnPause" type="button" class="chip-btn">일시정지</button>
+      <button id="btnResetRace" type="button" class="chip-btn chip-danger">처음으로</button>
+      <span class="race-hint">화면을 길게 눌러 2배속</span>
+    </div>
+
+    <!-- Floating Button to Re-open Collapsed Setup Panel -->
+    <button id="btnExpandPanel" type="button" class="expand-panel-btn hidden" title="설정 패널 열기">
+      ⚙ 설정 열기
+    </button>
+
+    <!-- Left / Bottom Glassmorphism Control Panel -->
+    <aside id="controlPanel" class="control-panel" aria-label="추첨 설정 패널">
+      <header class="panel-header">
+        <div class="brand">
+          <span class="brand-badge">PR</span>
+          <div>
+            <h1>핀볼 룰렛</h1>
+            <p class="subtitle">2D 물리 구슬 추첨기</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btnTheme" type="button" class="icon-btn" title="다크/라이트 테마 전환" aria-label="테마 전환">
+            🌙
+          </button>
+          <button id="btnCollapsePanel" type="button" class="icon-btn" title="패널 접기" aria-label="패널 접기">
+            ✕
+          </button>
+        </div>
+      </header>
+
+      <div class="panel-body">
+        <!-- Participants -->
+        <section class="field-group">
+          <div class="label-row">
+            <label for="participantsInput">참가자 명단</label>
+            <span id="participantStats" class="stats-pill">참가자 0명 · 구슬 0개</span>
+          </div>
+          <textarea
+            id="participantsInput"
+            rows="5"
+            placeholder="이름을 쉼표(,) 또는 줄바꿈으로 입력하세요.&#10;확률 배수 예시: 홍길동*3, 김철수*2"
+          ></textarea>
+          <p id="truncationWarn" class="warn-text hidden">
+            최대 구슬 수(300개)를 초과하여 일부 구슬이 생략되었습니다.
+          </p>
+          <div class="btn-row">
+            <button id="btnShuffle" type="button" class="btn-secondary">셔플</button>
+            <button id="btnClear" type="button" class="btn-secondary">초기화</button>
+            <select id="presetSelect" class="select-compact" aria-label="예시 명단 선택">
+              <option value="">예시 명단...</option>
+              <option value="lunch">점심 메뉴 추천</option>
+              <option value="coffee">커피 내기 (8명)</option>
+              <option value="crowd">대규모 추첨 (30명)</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- Map Selection -->
+        <section class="field-group">
+          <label for="mapSelect">스테이지 (맵)</label>
+          <select id="mapSelect" class="select-full"></select>
+          <p id="mapSubtitle" class="help-text"></p>
+        </section>
+
+        <!-- Winner Mode -->
+        <section class="field-group">
+          <div class="split-row">
+            <div class="split-col">
+              <label for="winnerModeSelect">당첨 규칙</label>
+              <select id="winnerModeSelect" class="select-full">
+                <option value="first">1등 당첨 (First)</option>
+                <option value="last">꼴찌 당첨 (Last)</option>
+                <option value="rank">N등 지정 (Rank N)</option>
+                <option value="topN">상위 N명 (Top N)</option>
+              </select>
+            </div>
+            <div id="targetRankGroup" class="split-col rank-col hidden">
+              <label for="targetRankInput">순위/인원 (N)</label>
+              <input id="targetRankInput" type="number" min="1" max="300" value="2" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Toggles & Resolution -->
+        <section class="toggles-grid">
+          <label class="toggle-item">
+            <input id="chkSkills" type="checkbox" checked />
+            <span>충격파 스킬</span>
+          </label>
+          <label class="toggle-item">
+            <input id="chkSound" type="checkbox" checked />
+            <span>효과음</span>
+          </label>
+          <label class="toggle-item" id="recordToggleLabel">
+            <input id="chkRecord" type="checkbox" />
+            <span>WebM 자동 녹화</span>
+          </label>
+        </section>
+
+        <section class="field-group inline-field">
+          <label for="resolutionSelect">캔버스 해상도</label>
+          <select id="resolutionSelect" class="select-compact">
+            <option value="default">Default (1x)</option>
+            <option value="high">High (최대 1920)</option>
+            <option value="ultra">Ultra (원본 DPR)</option>
+          </select>
+        </section>
+      </div>
+
+      <footer class="panel-footer">
+        <button id="btnStart" type="button" class="btn-primary">START 추첨 시작</button>
+      </footer>
+    </aside>
+
+    <!-- Winner Result Modal -->
+    <div id="resultModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span class="trophy-badge">🏆</span>
+          <h2 id="modalTitle">추첨 결과</h2>
+          <p id="modalModeLabel" class="modal-sub"></p>
+        </div>
+
+        <div id="winnerHighlight" class="winner-highlight"></div>
+
+        <div class="standings-wrap">
+          <h3>전체 순위</h3>
+          <ol id="standingsList" class="standings-list"></ol>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btnExcludeReroll" type="button" class="btn-accent">당첨자 제외 다시하기</button>
+          <button id="btnRerollSame" type="button" class="btn-primary-sm">같은 명단 다시하기</button>
+          <button id="btnCopyResult" type="button" class="btn-secondary">결과 복사</button>
+          <button id="btnDownloadVideo" type="button" class="btn-secondary hidden">녹화 영상 저장</button>
+          <button id="btnCloseModal" type="button" class="btn-ghost">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- Scripts (Classic script tags for full file:// and HTTP compatibility) -->
+  <script src="lib/matter.min.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/recorder.js"></script>
+  <script src="js/maps.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

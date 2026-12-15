@@ -1,0 +1,193 @@
+(function (global) {
+  'use strict';
+
+  const NS = (global.PinballRoulette = global.PinballRoulette || {});
+
+  const MIME_CANDIDATES = [
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm'
+  ];
+
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let stream = null;
+  let recording = false;
+  let startTimeMs = 0;
+  let lastRecording = null;
+  let stopPromise = null;
+
+  function pickSupportedMimeType() {
+    if (typeof global.MediaRecorder === 'undefined') return null;
+    if (typeof global.MediaRecorder.isTypeSupported !== 'function') {
+      return 'video/webm';
+    }
+    for (let i = 0; i < MIME_CANDIDATES.length; i++) {
+      if (global.MediaRecorder.isTypeSupported(MIME_CANDIDATES[i])) {
+        return MIME_CANDIDATES[i];
+      }
+    }
+    return '';
+  }
+
+  function isSupported() {
+    return Boolean(
+      typeof global.MediaRecorder !== 'undefined' &&
+      typeof HTMLCanvasElement !== 'undefined' &&
+      typeof HTMLCanvasElement.prototype.captureStream === 'function' &&
+      pickSupportedMimeType() !== null
+    );
+  }
+
+  function cleanupLastUrl() {
+    if (lastRecording && lastRecording.url) {
+      try {
+        URL.revokeObjectURL(lastRecording.url);
+      } catch (e) {
+        // Ignore
+      }
+    }
+    lastRecording = null;
+  }
+
+  function stopTracks() {
+    if (stream) {
+      try {
+        stream.getTracks().forEach((track) => track.stop());
+      } catch (e) {
+        // Ignore
+      }
+      stream = null;
+    }
+  }
+
+  /**
+   * Starts recording the provided Canvas element at up to 60fps.
+   */
+  function start(canvas) {
+    if (!isSupported() || !canvas) return false;
+    if (recording) return true;
+
+    cleanupLastUrl();
+    recordedChunks = [];
+
+    try {
+      stream = canvas.captureStream(60);
+      const mimeType = pickSupportedMimeType();
+      const options = mimeType
+        ? { mimeType, videoBitsPerSecond: 6000000 }
+        : { videoBitsPerSecond: 6000000 };
+
+      mediaRecorder = new MediaRecorder(stream, options);
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recordedChunks.push(ev.data);
+        }
+      };
+
+      mediaRecorder.start(250);
+      recording = true;
+      startTimeMs = performance.now();
+      stopPromise = null;
+      return true;
+    } catch (err) {
+      stopTracks();
+      mediaRecorder = null;
+      recording = false;
+      return false;
+    }
+  }
+
+  /**
+   * Stops the active recording and resolves to `{ blob, url, filename }` or null.
+   */
+  function stop() {
+    if (!recording || !mediaRecorder) {
+      return Promise.resolve(lastRecording);
+    }
+    if (stopPromise) return stopPromise;
+
+    stopPromise = new Promise((resolve) => {
+      const recorderRef = mediaRecorder;
+      recorderRef.onstop = () => {
+        const mimeType = recorderRef.mimeType || 'video/webm';
+        const blob = new Blob(recordedChunks, { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const stamp = NS.Utils ? NS.Utils.formatTimestamp() : Date.now();
+        const filename = `pinball-roulette-${stamp}.webm`;
+
+        lastRecording = { blob, url, filename, size: blob.size };
+        recording = false;
+        mediaRecorder = null;
+        recordedChunks = [];
+        stopTracks();
+        stopPromise = null;
+        resolve(lastRecording);
+      };
+
+      try {
+        if (recorderRef.state !== 'inactive') {
+          recorderRef.stop();
+        } else {
+          recorderRef.onstop();
+        }
+      } catch (err) {
+        recording = false;
+        mediaRecorder = null;
+        stopTracks();
+        stopPromise = null;
+        resolve(null);
+      }
+    });
+
+    return stopPromise;
+  }
+
+  /**
+   * Triggers browser file download for the latest captured WebM recording.
+   */
+  function downloadLast() {
+    if (!lastRecording || !lastRecording.url) return false;
+    const a = document.createElement('a');
+    a.href = lastRecording.url;
+    a.download = lastRecording.filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      if (a.parentNode) a.parentNode.removeChild(a);
+    }, 100);
+    return true;
+  }
+
+  function isRecording() {
+    return recording;
+  }
+
+  function getElapsedSeconds() {
+    if (!recording) return 0;
+    return Math.max(0, (performance.now() - startTimeMs) / 1000);
+  }
+
+  function getLastRecording() {
+    return lastRecording;
+  }
+
+  function cleanup() {
+    if (recording) {
+      stop();
+    }
+    cleanupLastUrl();
+  }
+
+  NS.Recorder = {
+    isSupported,
+    start,
+    stop,
+    downloadLast,
+    isRecording,
+    getElapsedSeconds,
+    getLastRecording,
+    cleanup
+  };
+})(window);
