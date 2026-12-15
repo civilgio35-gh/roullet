@@ -6,7 +6,9 @@
   const MIME_CANDIDATES = [
     'video/webm;codecs=vp9',
     'video/webm;codecs=vp8',
-    'video/webm'
+    'video/webm',
+    'video/mp4;codecs=avc1',
+    'video/mp4'
   ];
 
   let mediaRecorder = null;
@@ -114,7 +116,8 @@
         const blob = new Blob(recordedChunks, { type: mimeType });
         const url = URL.createObjectURL(blob);
         const stamp = NS.Utils ? NS.Utils.formatTimestamp() : Date.now();
-        const filename = `pinball-roulette-${stamp}.webm`;
+        const ext = mimeType.toLowerCase().includes('mp4') ? 'mp4' : 'webm';
+        const filename = `pinball-roulette-${stamp}.${ext}`;
 
         lastRecording = { blob, url, filename, size: blob.size };
         recording = false;

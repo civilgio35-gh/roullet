@@ -258,7 +258,12 @@
 
       if (engine.status === 'idle') {
         targetX = map.width / 2;
-        targetY = Math.min(map.height - 260, Math.max(280, this.cssHeight * 0.36));
+        if (this.cssWidth <= 768) {
+          const baseScale = this._computeBaseScale(map.width);
+          targetY = Math.min(map.height - 300, 145 + (this.cssHeight * 0.30) / baseScale);
+        } else {
+          targetY = Math.min(map.height - 260, Math.max(280, this.cssHeight * 0.36));
+        }
         targetZoom = 1.0;
       } else {
         const tracked =
@@ -998,6 +1003,10 @@
         engine.getTrackedMarble();
       const isPinned = this.cameraMode === 'follow' && tracked && tracked.id === this.followedMarbleId;
       const showLabels = engine.marbles.length <= 160;
+      const scale = this._computeBaseScale(engine.map.width) * this.zoomMult;
+      const fontSize = Math.min(26, Math.max(11, Math.round(10.5 / Math.max(0.36, scale))));
+      const pillPadX = Math.round(fontSize * 0.9);
+      const pillH = fontSize + 6;
 
       for (let i = 0; i < engine.marbles.length; i++) {
         const m = engine.marbles[i];
@@ -1064,14 +1073,14 @@
         // Name pill above marble (always show for tracked/winner, or when <= 160 marbles)
         if (showLabels || tracked === m) {
           ctx.save();
-          ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+          ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
           const rawName = m.name.length > 9 ? m.name.slice(0, 8) + '…' : m.name;
           const label = isPinned && tracked === m ? `🎯 ${rawName}` : rawName;
           const tw = ctx.measureText(label).width;
-          const pw = tw + 10;
-          const ph = 16;
+          const pw = tw + pillPadX;
+          const ph = pillH;
           const px = pos.x - pw / 2;
-          const py = pos.y - r - ph - 3;
+          const py = pos.y - r - ph - 4;
 
           ctx.fillStyle = theme.pillBg;
           ctx.beginPath();
@@ -1189,7 +1198,7 @@
       const rowH = 21;
       const boxH = 34 + shown.length * rowH + 6;
       const boxX = W - boxW - 38;
-      const boxY = 14;
+      const boxY = W <= 640 && engine.status !== 'idle' ? (W < 360 ? 104 : 62) : 14;
 
       ctx.save();
       ctx.fillStyle = theme.hudBg;
@@ -1290,7 +1299,7 @@
       const bw = Math.min(W - 40, tw + 34);
       const bh = 32;
       const bx = (W - bw) / 2;
-      const by = 58;
+      const by = W <= 640 ? 216 : 58;
 
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.strokeStyle = engine.map.accentColor || '#38bdf8';
@@ -1333,7 +1342,7 @@
       const bw = Math.min(W - 44, tw + 40);
       const bh = 36;
       const bx = (W - bw) / 2;
-      const by = H - bh - 20 + slideOffset;
+      const by = H - bh - (W <= 640 ? 28 : 20) + slideOffset;
 
       ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.strokeStyle = accent;
