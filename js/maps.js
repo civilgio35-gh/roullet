@@ -91,14 +91,14 @@
 
   function buildWheelMap() {
     const zones = [
-      { label: 'ZONE 1', name: '시작의 수레바퀴', y: 0 },
+      { label: 'ZONE 1', name: '회전 풍차 입구', y: 0 },
       { label: 'ZONE 2', name: '회전 드럼 공방', y: 2300 },
       { label: 'ZONE 3', name: '폭풍의 톱니바퀴', y: 4350 },
       { label: 'FINAL ZONE', name: '운명의 결승선', y: 6220 }
     ];
 
     const obstacles = [
-      // === ZONE 1: 시작의 수레바퀴 (0 ~ 2300) ===
+      // === ZONE 1: 회전 풍차 입구 (0 ~ 2300) ===
       { type: 'rect', x: 140, y: 370, w: 360, h: 22, angle: 23 * DEG },
       { type: 'rect', x: 860, y: 370, w: 360, h: 22, angle: -23 * DEG },
       ...gridPegs(3, 8, 530, 95, 130, 12),
@@ -177,7 +177,7 @@
 
     return {
       id: 'wheel',
-      name: '운명의 수레바퀴',
+      name: '회전 풍차 타워',
       subtitle: '풍차·긴 슬로프·회전 드럼 함정 2기가 어우러진 4구간 대장정',
       accentColor: '#38bdf8',
       width: WORLD_WIDTH,
