@@ -31,6 +31,7 @@
       this.winds = [];
       this.conveyors = [];
       this.paddleWheels = [];
+      this.drums = [];
       this.portals = [];
       this.breakables = [];
       this.staticShapes = [];
@@ -103,6 +104,7 @@
       this.winds = [];
       this.conveyors = [];
       this.paddleWheels = [];
+      this.drums = [];
       this.portals = [];
       this.breakables = [];
       this.staticShapes = [];
@@ -352,6 +354,83 @@
           body._breakable = rec;
           toAdd.push(body);
           this.breakables.push(rec);
+        } else if (o.type === 'drum') {
+          const radius = o.radius || 160;
+          const segments = o.segments || 24;
+          const thickness = o.thickness || 18;
+          const openingSegments = o.openingSegments || 3;
+          const half = Math.floor(segments / 2);
+          const step = (Math.PI * 2) / segments;
+          const segLen = 2 * radius * Math.sin(Math.PI / segments) + 3;
+          const parts = [];
+
+          for (let k = 0; k < segments; k++) {
+            const inGap1 = k >= 0 && k < openingSegments;
+            const inGap2 = k >= half && k < half + openingSegments;
+            if (inGap1 || inGap2) continue;
+
+            const theta = (k + 0.5) * step;
+            parts.push(
+              Bodies.rectangle(
+                o.x + Math.cos(theta) * radius,
+                o.y + Math.sin(theta) * radius,
+                segLen,
+                thickness,
+                {
+                  isStatic: true,
+                  angle: theta + Math.PI / 2,
+                  restitution: 0.45,
+                  friction: 0.02
+                }
+              )
+            );
+          }
+
+          // 2 symmetric inner agitator vanes at solid arc midpoints so marbles tumble without blocking exits
+          let vaneAngles = [];
+          if (o.innerVanes !== false) {
+            const openingArc = openingSegments * step;
+            const mid1 = (openingArc + Math.PI) / 2;
+            const vaneLen = 20;
+            const rVane = radius - thickness * 0.5 - vaneLen * 0.45;
+            vaneAngles = [mid1, mid1 + Math.PI];
+            for (let v = 0; v < vaneAngles.length; v++) {
+              const va = vaneAngles[v];
+              parts.push(
+                Bodies.rectangle(
+                  o.x + Math.cos(va) * rVane,
+                  o.y + Math.sin(va) * rVane,
+                  vaneLen,
+                  11,
+                  {
+                    isStatic: true,
+                    angle: va,
+                    restitution: 0.5,
+                    friction: 0.02
+                  }
+                )
+              );
+            }
+          }
+
+          const compound = Body.create({
+            parts,
+            isStatic: true,
+            label: 'drum'
+          });
+          compound._drumSpeed = o.speed !== undefined ? o.speed : 0.022;
+          toAdd.push(compound);
+          this.drums.push({
+            def: o,
+            body: compound,
+            radius,
+            segments,
+            thickness,
+            openingSegments,
+            vaneAngles,
+            angle: 0,
+            lastAnnounceMs: -9999
+          });
         }
       }
 
@@ -463,6 +542,11 @@
               y: ty * kick - 0.004
             });
             if (this.callbacks.onHit) this.callbacks.onHit(0.6);
+          } else if (otherBody.label === 'drum') {
+            const speed = Vector.magnitude(marbleBody.velocity);
+            if (speed > 1.8 && this.callbacks.onHit) {
+              this.callbacks.onHit(Math.min(0.65, speed / 15));
+            }
           } else if (otherBody.label === 'breakable' && otherBody._breakable && !otherBody._breakable.broken) {
             const rec = otherBody._breakable;
             if (this.simTimeMs - rec.lastHitMs >= 75) {
@@ -746,6 +830,26 @@
         pw.angle += pw.def.speed;
         Body.setAngle(pw.body, pw.angle);
         Body.setAngularVelocity(pw.body, pw.def.speed);
+      }
+      for (let i = 0; i < this.drums.length; i++) {
+        const dm = this.drums[i];
+        const spd = dm.def.speed !== undefined ? dm.def.speed : 0.022;
+        dm.angle += spd;
+        Body.setAngle(dm.body, dm.angle);
+        Body.setAngularVelocity(dm.body, spd);
+
+        if (this.callbacks.onCommentary && this.simTimeMs - dm.lastAnnounceMs >= 5500) {
+          const d = dm.def;
+          const threshold = dm.radius * 0.72;
+          const hasInside = this.marbles.some((m) => {
+            if (m.finished || m.removed) return false;
+            return Math.hypot(m.body.position.x - d.x, m.body.position.y - d.y) < threshold;
+          });
+          if (hasInside) {
+            dm.lastAnnounceMs = this.simTimeMs;
+            this.callbacks.onCommentary('🎡 회전 드럼 함정 진입! 뱅글뱅글 대혼전!', 'amber');
+          }
+        }
       }
 
       // 2. Move oscillators

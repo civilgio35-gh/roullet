@@ -35,6 +35,10 @@
       gateOpenStroke: '#34d399',
       paddleFill: '#3b0764',
       paddleStroke: '#c084fc',
+      drumFill: '#1e293b',
+      drumStroke: '#f59e0b',
+      drumGlow: 'rgba(245, 158, 11, 0.09)',
+      drumLip: '#34d399',
       zoneLine: 'rgba(148, 163, 184, 0.32)',
       hudBg: 'rgba(15, 23, 42, 0.78)',
       hudBorder: 'rgba(148, 163, 184, 0.22)',
@@ -74,6 +78,10 @@
       gateOpenStroke: '#10b981',
       paddleFill: '#5b21b6',
       paddleStroke: '#8b5cf6',
+      drumFill: '#334155',
+      drumStroke: '#d97706',
+      drumGlow: 'rgba(217, 119, 6, 0.08)',
+      drumLip: '#10b981',
       zoneLine: 'rgba(15, 23, 42, 0.22)',
       hudBg: 'rgba(255, 255, 255, 0.86)',
       hudBorder: 'rgba(15, 23, 42, 0.14)',
@@ -138,8 +146,9 @@
       }
 
       this.dpr = targetDpr;
-      this.canvas.width = Math.round(this.cssWidth * this.dpr);
-      this.canvas.height = Math.round(this.cssHeight * this.dpr);
+      // Round down to even integers for H.264/MP4 encoder compatibility
+      this.canvas.width = Math.max(2, Math.floor(Math.round(this.cssWidth * this.dpr) / 2) * 2);
+      this.canvas.height = Math.max(2, Math.floor(Math.round(this.cssHeight * this.dpr) / 2) * 2);
     }
 
     resetCamera(engine) {
@@ -346,6 +355,7 @@
       this._drawSeesaws(ctx, engine, theme, viewMinY, viewMaxY);
       this._drawSpinners(ctx, engine, theme, viewMinY, viewMaxY);
       this._drawPaddleWheels(ctx, engine, theme, viewMinY, viewMaxY);
+      this._drawDrums(ctx, engine, theme, viewMinY, viewMaxY);
       this._drawBumpers(ctx, engine, theme, viewMinY, viewMaxY);
       this._drawShockwavesAndSparks(ctx, engine, viewMinY, viewMaxY);
       this._drawMarbles(ctx, engine, theme, viewMinY, viewMaxY);
@@ -931,6 +941,105 @@
         ctx.arc(0, 0, r * 0.13, 0, Math.PI * 2);
         ctx.fillStyle = theme.paddleStroke;
         ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    _drawDrums(ctx, engine, theme, viewMinY, viewMaxY) {
+      if (!engine.drums || engine.drums.length === 0) return;
+      for (let i = 0; i < engine.drums.length; i++) {
+        const dm = engine.drums[i];
+        const d = dm.def;
+        const r = dm.radius;
+        if (d.y + r + 30 < viewMinY || d.y - r - 30 > viewMaxY) continue;
+
+        const step = (Math.PI * 2) / dm.segments;
+        const openingArc = dm.openingSegments * step;
+        const thick = dm.thickness;
+        const cw = (d.speed !== undefined ? d.speed : 0.022) >= 0;
+
+        ctx.save();
+        ctx.translate(d.x, d.y);
+
+        // Interior circular backdrop glow
+        ctx.beginPath();
+        ctx.arc(0, 0, r - thick * 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = theme.drumGlow;
+        ctx.fill();
+
+        // Subtle center directional rotation arrow
+        ctx.save();
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.34, 0.3, Math.PI * 1.45);
+        ctx.stroke();
+        const tipA = cw ? Math.PI * 1.45 : 0.3;
+        const ax = Math.cos(tipA) * r * 0.34;
+        const ay = Math.sin(tipA) * r * 0.34;
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.55)';
+        ctx.beginPath();
+        ctx.arc(ax, ay, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Rotate with drum body
+        ctx.rotate(dm.angle);
+
+        // Draw 2 solid curved wall arcs (matching exact openings)
+        const arcs = [
+          [openingArc, Math.PI],
+          [Math.PI + openingArc, Math.PI * 2]
+        ];
+        for (let a = 0; a < arcs.length; a++) {
+          const [startA, endA] = arcs[a];
+          // Outer outline
+          ctx.beginPath();
+          ctx.arc(0, 0, r, startA, endA);
+          ctx.strokeStyle = theme.drumStroke;
+          ctx.lineWidth = thick + 4;
+          ctx.lineCap = 'butt';
+          ctx.stroke();
+
+          // Inner body fill
+          ctx.beginPath();
+          ctx.arc(0, 0, r, startA, endA);
+          ctx.strokeStyle = theme.drumFill;
+          ctx.lineWidth = thick - 1;
+          ctx.stroke();
+        }
+
+        // Bright exit lip markers on the 4 opening edges
+        const lipAngles = [openingArc, Math.PI, Math.PI + openingArc, 0];
+        ctx.fillStyle = theme.drumLip;
+        for (let l = 0; l < lipAngles.length; l++) {
+          const la = lipAngles[l];
+          ctx.save();
+          ctx.rotate(la);
+          ctx.beginPath();
+          ctx.roundRect(r - thick * 0.58, -4.5, thick * 1.16, 9, 4);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Inner agitator vanes
+        if (dm.vaneAngles && dm.vaneAngles.length > 0) {
+          const vaneLen = 20;
+          const rVane = r - thick * 0.5 - vaneLen * 0.45;
+          ctx.fillStyle = theme.drumStroke;
+          ctx.strokeStyle = theme.drumFill;
+          ctx.lineWidth = 1.5;
+          for (let v = 0; v < dm.vaneAngles.length; v++) {
+            ctx.save();
+            ctx.rotate(dm.vaneAngles[v]);
+            ctx.beginPath();
+            ctx.roundRect(rVane - vaneLen / 2, -5.5, vaneLen, 11, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
         ctx.restore();
       }
     }

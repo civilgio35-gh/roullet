@@ -136,7 +136,7 @@
     if (!Recorder.isSupported()) {
       chkRecord.checked = false;
       chkRecord.disabled = true;
-      recordToggleLabel.title = '이 브라우저는 Canvas WebM 녹화를 지원하지 않습니다.';
+      recordToggleLabel.title = '이 브라우저는 Canvas 영상 녹화를 지원하지 않습니다.';
     }
 
     function applyTheme(themeName) {
@@ -369,15 +369,17 @@
         }
       }, 1300);
 
-      // Stop WebM recording after 2.3s of celebration
+      // Stop recording after 2.3s of celebration
       if (Recorder.isRecording()) {
         recordStopTimer = setTimeout(() => {
           Recorder.stop().then((rec) => {
             recBadge.classList.add('hidden');
             if (rec && rec.blob && rec.blob.size > 0) {
+              const fmt = rec.format || 'MP4';
+              btnDownloadVideo.textContent = `녹화 영상 저장 (${fmt})`;
               btnDownloadVideo.classList.remove('hidden');
               Recorder.downloadLast();
-              showToast('WebM 녹화 영상이 저장되었습니다.');
+              showToast(`${fmt} 녹화 영상이 저장되었습니다.`);
             }
           });
         }, 2300);

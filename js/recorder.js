@@ -4,11 +4,14 @@
   const NS = (global.PinballRoulette = global.PinballRoulette || {});
 
   const MIME_CANDIDATES = [
+    'video/mp4;codecs=avc1.64002A',
+    'video/mp4;codecs=avc1.4D402A',
+    'video/mp4;codecs=avc1',
+    'video/mp4;codecs=h264',
+    'video/mp4',
     'video/webm;codecs=vp9',
     'video/webm;codecs=vp8',
-    'video/webm',
-    'video/mp4;codecs=avc1',
-    'video/mp4'
+    'video/webm'
   ];
 
   let mediaRecorder = null;
@@ -18,18 +21,21 @@
   let startTimeMs = 0;
   let lastRecording = null;
   let stopPromise = null;
+  let activeMimeType = '';
 
-  function pickSupportedMimeType() {
+  function getSupportedMimeTypes() {
     if (typeof global.MediaRecorder === 'undefined') return null;
     if (typeof global.MediaRecorder.isTypeSupported !== 'function') {
-      return 'video/webm';
+      return ['video/mp4', 'video/webm'];
     }
+    const supported = [];
     for (let i = 0; i < MIME_CANDIDATES.length; i++) {
       if (global.MediaRecorder.isTypeSupported(MIME_CANDIDATES[i])) {
-        return MIME_CANDIDATES[i];
+        supported.push(MIME_CANDIDATES[i]);
       }
     }
-    return '';
+    supported.push('');
+    return supported;
   }
 
   function isSupported() {
@@ -37,8 +43,16 @@
       typeof global.MediaRecorder !== 'undefined' &&
       typeof HTMLCanvasElement !== 'undefined' &&
       typeof HTMLCanvasElement.prototype.captureStream === 'function' &&
-      pickSupportedMimeType() !== null
+      getSupportedMimeTypes() !== null
     );
+  }
+
+  function getPreferredFormat() {
+    const list = getSupportedMimeTypes() || [];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].toLowerCase().includes('mp4')) return 'MP4';
+    }
+    return 'WEBM';
   }
 
   function cleanupLastUrl() {
@@ -64,7 +78,7 @@
   }
 
   /**
-   * Starts recording the provided Canvas element at up to 60fps.
+   * Starts recording the provided Canvas element at up to 60fps (prefers MP4/H.264).
    */
   function start(canvas) {
     if (!isSupported() || !canvas) return false;
@@ -72,26 +86,42 @@
 
     cleanupLastUrl();
     recordedChunks = [];
+    activeMimeType = '';
 
     try {
       stream = canvas.captureStream(60);
-      const mimeType = pickSupportedMimeType();
-      const options = mimeType
-        ? { mimeType, videoBitsPerSecond: 6000000 }
-        : { videoBitsPerSecond: 6000000 };
+      const candidates = getSupportedMimeTypes() || [''];
 
-      mediaRecorder = new MediaRecorder(stream, options);
-      mediaRecorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) {
-          recordedChunks.push(ev.data);
+      for (let i = 0; i < candidates.length; i++) {
+        const candidate = candidates[i];
+        try {
+          const options = candidate
+            ? { mimeType: candidate, videoBitsPerSecond: 6000000 }
+            : { videoBitsPerSecond: 6000000 };
+
+          const rec = new MediaRecorder(stream, options);
+          rec.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) {
+              recordedChunks.push(ev.data);
+            }
+          };
+          rec.start(250);
+
+          mediaRecorder = rec;
+          activeMimeType = rec.mimeType || candidate || '';
+          recording = true;
+          startTimeMs = performance.now();
+          stopPromise = null;
+          return true;
+        } catch (candidateErr) {
+          recordedChunks = [];
         }
-      };
+      }
 
-      mediaRecorder.start(250);
-      recording = true;
-      startTimeMs = performance.now();
-      stopPromise = null;
-      return true;
+      stopTracks();
+      mediaRecorder = null;
+      recording = false;
+      return false;
     } catch (err) {
       stopTracks();
       mediaRecorder = null;
@@ -101,7 +131,7 @@
   }
 
   /**
-   * Stops the active recording and resolves to `{ blob, url, filename }` or null.
+   * Stops the active recording and resolves to `{ blob, url, filename, size, mimeType, format }` or null.
    */
   function stop() {
     if (!recording || !mediaRecorder) {
@@ -112,17 +142,25 @@
     stopPromise = new Promise((resolve) => {
       const recorderRef = mediaRecorder;
       recorderRef.onstop = () => {
-        const mimeType = recorderRef.mimeType || 'video/webm';
+        const mimeType = recorderRef.mimeType || activeMimeType || 'video/mp4';
         const blob = new Blob(recordedChunks, { type: mimeType });
         const url = URL.createObjectURL(blob);
         const stamp = NS.Utils ? NS.Utils.formatTimestamp() : Date.now();
         const ext = mimeType.toLowerCase().includes('mp4') ? 'mp4' : 'webm';
         const filename = `pinball-roulette-${stamp}.${ext}`;
 
-        lastRecording = { blob, url, filename, size: blob.size };
+        lastRecording = {
+          blob,
+          url,
+          filename,
+          size: blob.size,
+          mimeType,
+          format: ext.toUpperCase()
+        };
         recording = false;
         mediaRecorder = null;
         recordedChunks = [];
+        activeMimeType = '';
         stopTracks();
         stopPromise = null;
         resolve(lastRecording);
@@ -185,6 +223,7 @@
 
   NS.Recorder = {
     isSupported,
+    getPreferredFormat,
     start,
     stop,
     downloadLast,
